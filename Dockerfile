@@ -1,3 +1,16 @@
+FROM composer:2 AS vendor
+
+WORKDIR /app
+
+COPY composer.json composer.lock ./
+RUN composer install \
+    --no-dev \
+    --no-interaction \
+    --no-progress \
+    --prefer-dist \
+    --no-scripts \
+    --ignore-platform-reqs
+
 FROM node:22-bookworm-slim AS frontend
 
 WORKDIR /app
@@ -5,6 +18,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
+COPY --from=vendor /app/vendor ./vendor
 COPY vite.config.js ./
 COPY resources ./resources
 RUN npm run build
