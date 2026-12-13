@@ -17,17 +17,37 @@ class BakeryOrderService
 
     public function createOrder(array $data): BakeryOrder
     {
-        $paymentMethod = trim((string) ($data['payment_method'] ?? 'Cash'));
+        $paymentMethod = $data['payment_method'] ?? 'Cash';
+        $rawPhone = $data['contact_phone'] ?? null;
+        $phone = is_string($rawPhone) ? trim($rawPhone) : '';
 
-        $phone = preg_replace(
-            '/[^0-9+]/',
-            '',
-            trim($data['contact_phone'])
-        );
-
-        if ($phone === '' || strlen($phone) > 20) {
+        if (! preg_match('/^09[0-9]{9}$/', $phone)) {
             throw ValidationException::withMessages([
-                'contact_phone' => 'Enter a valid phone number.',
+                'contact_phone' => 'Enter an 11-digit mobile number starting with 09.',
+            ]);
+        }
+
+        if (! is_string($paymentMethod) || ! in_array($paymentMethod, ['Cash', 'GCash', 'Bank Transfer'], true)) {
+            throw ValidationException::withMessages([
+                'payment_method' => 'Choose a supported payment method.',
+            ]);
+        }
+
+        $rawAddOnPrice = $data['add_on_price'] ?? 0;
+        $rawDeposit = $data['total_deposit'] ?? null;
+        $rawQuantity = $data['quantity'] ?? 1;
+
+        if (
+            ! is_numeric($rawAddOnPrice)
+            || ! is_numeric($rawDeposit)
+            || ! is_finite((float) $rawAddOnPrice)
+            || ! is_finite((float) $rawDeposit)
+            || filter_var($rawQuantity, FILTER_VALIDATE_INT) === false
+            || (int) $rawQuantity < 1
+            || (int) $rawQuantity > 20
+        ) {
+            throw ValidationException::withMessages([
+                'total_deposit' => 'Enter valid order and deposit amounts.',
             ]);
         }
 
@@ -36,10 +56,17 @@ class BakeryOrderService
         );
 
         $basePrice = (float) $cake->base_price;
-        $addOnPrice = (float) ($data['add_on_price'] ?? 0);
-        $deposit = (float) $data['total_deposit'];
+        $addOnPrice = round((float) $rawAddOnPrice, 2);
+        $deposit = round((float) $rawDeposit, 2);
+        $quantity = (int) $rawQuantity;
 
-        $totalPrice = $basePrice + $addOnPrice;
+        $totalPrice = round(($basePrice + $addOnPrice) * $quantity, 2);
+
+        if ($addOnPrice < 0 || $addOnPrice > 1000000 || $totalPrice > 99999999.99) {
+            throw ValidationException::withMessages([
+                'add_on_price' => 'The order total is outside the supported price range.',
+            ]);
+        }
 
         if ($deposit < $totalPrice * 0.50) {
             throw ValidationException::withMessages([
@@ -70,7 +97,8 @@ class BakeryOrderService
             $deposit,
             $balance,
             $paymentMethod,
-            $pickupDateTime
+            $pickupDateTime,
+            $quantity
         ) {
             try {
                 DB::table('pickup_slot_reservations')->insert([
@@ -96,6 +124,7 @@ class BakeryOrderService
             $order = BakeryOrder::create([
                 'customer_id' => $customer->customer_id,
                 'cake_product_id' => $cake->cake_product_id,
+                'quantity' => $quantity,
                 'pickup_datetime' => str_replace('T', ' ', $pickupDateTime).':00',
             ]);
 
@@ -110,15 +139,20 @@ class BakeryOrderService
                 'add_on_decorations' => trim(
                     strip_tags($data['add_on_decorations'] ?? '')
                 ) ?: null,
+                'special_instructions' => trim(
+                    strip_tags($data['special_instructions'] ?? '')
+                ) ?: null,
                 'add_on_price' => $addOnPrice,
             ]);
 
             $order->payment()->create([
-                'payment_amount' => $deposit,
-                'payment_date' => now()->toDateString(),
+                'payment_amount' => null,
+                'payment_date' => null,
                 'payment_method' => $paymentMethod,
                 'total_deposit' => $deposit,
                 'balance_due' => $balance,
+                'payment_status' => 'pending',
+                'payment_reference' => $data['payment_reference'] ?? null,
             ]);
 
             return $order;
@@ -127,26 +161,58 @@ class BakeryOrderService
 
     public function cancelOrder(BakeryOrder $order): void
     {
-        DB::transaction(function () use ($order) {
+        $this->updateStatus($order, 'cancelled');
+    }
+
+    public function updateStatus(BakeryOrder $order, string $status): void
+    {
+        $validStatuses = [
+            'pending',
+            'confirmed',
+            'in_progress',
+            'ready_for_pickup',
+            'completed',
+            'cancelled',
+        ];
+
+        if (! in_array($status, $validStatuses, true)) {
+            throw ValidationException::withMessages([
+                'order_status' => 'Choose a valid order status.',
+            ]);
+        }
+
+        DB::transaction(function () use ($order, $status) {
             $booking = BakeryOrder::query()
                 ->whereKey($order->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if (
-                ! in_array($booking->order_status, ['pending', 'confirmed'], true)
-                || $booking->pickup_datetime->isPast()
-            ) {
+            if ($booking->order_status === $status) {
+                return;
+            }
+
+            if (in_array($booking->order_status, ['completed', 'cancelled'], true)) {
                 throw ValidationException::withMessages([
-                    'booking' => 'This booking can no longer be cancelled.',
+                    'booking' => 'This order is already in a final status.',
                 ]);
             }
 
-            $booking->update(['order_status' => 'cancelled']);
+            if ($status === 'cancelled') {
+                if (
+                    ! in_array($booking->order_status, ['pending', 'confirmed'], true)
+                    || $booking->pickup_datetime->isPast()
+                ) {
+                    throw ValidationException::withMessages([
+                        'booking' => 'This booking can no longer be cancelled.',
+                    ]);
+                }
 
-            DB::table('pickup_slot_reservations')
-                ->where('order_id', $booking->order_id)
-                ->delete();
+                DB::table('pickup_slot_reservations')
+                    ->where('order_id', $booking->order_id)
+                    ->delete();
+            }
+
+            $booking->update(['order_status' => $status]);
         });
     }
 }

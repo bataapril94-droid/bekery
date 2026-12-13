@@ -11,18 +11,16 @@
     <form method="POST" action="{{ route('password.email') }}" class="space-y-5">
         @csrf
 
-        <flux:input
-            name="email"
-            label="Email address"
-            :value="old('email')"
-            type="email"
-            required
-            autofocus
-            autocomplete="email"
-            placeholder="email@example.com"
-        />
+        <div>
+            <label for="email" class="mb-1.5 block text-sm font-medium text-gray-700">Email address</label>
+            <input id="email" name="email" type="email" value="{{ old('email') }}" required autofocus
+                   autocomplete="email" placeholder="email@example.com"
+                   class="w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none transition placeholder:text-stone-400 focus:border-[#743f2b] focus:ring-2 focus:ring-[#743f2b]/15">
+        </div>
 
-        <flux:button type="submit" variant="primary" class="w-full">Email password reset link</flux:button>
+        <button type="submit" class="w-full rounded-lg bg-[#743f2b] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#5e3020] focus:outline-none focus:ring-2 focus:ring-[#743f2b] focus:ring-offset-2">
+            Email password reset link
+        </button>
     </form>
 
     <p class="mt-6 text-center text-sm text-gray-600">

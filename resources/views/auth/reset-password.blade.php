@@ -12,33 +12,27 @@
         @csrf
         <input type="hidden" name="token" value="{{ request()->route('token') }}">
 
-        <flux:input
-            name="email"
-            label="Email address"
-            :value="old('email', request('email'))"
-            type="email"
-            required
-            autocomplete="email"
-        />
+        <div>
+            <label for="email" class="mb-1.5 block text-sm font-medium text-gray-700">Email address</label>
+            <input id="email" name="email" type="email" value="{{ old('email', request('email')) }}" required
+                   autocomplete="email"
+                   class="w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none transition focus:border-[#743f2b] focus:ring-2 focus:ring-[#743f2b]/15">
+        </div>
 
-        <flux:input
-            name="password"
-            label="New password"
-            type="password"
-            required
-            autocomplete="new-password"
-            viewable
-        />
+        <div>
+            <label for="password" class="mb-1.5 block text-sm font-medium text-gray-700">New password</label>
+            <input id="password" name="password" type="password" required autocomplete="new-password"
+                   class="w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none transition focus:border-[#743f2b] focus:ring-2 focus:ring-[#743f2b]/15">
+        </div>
 
-        <flux:input
-            name="password_confirmation"
-            label="Confirm new password"
-            type="password"
-            required
-            autocomplete="new-password"
-            viewable
-        />
+        <div>
+            <label for="password_confirmation" class="mb-1.5 block text-sm font-medium text-gray-700">Confirm new password</label>
+            <input id="password_confirmation" name="password_confirmation" type="password" required autocomplete="new-password"
+                   class="w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none transition focus:border-[#743f2b] focus:ring-2 focus:ring-[#743f2b]/15">
+        </div>
 
-        <flux:button type="submit" variant="primary" class="w-full">Reset password</flux:button>
+        <button type="submit" class="w-full rounded-lg bg-[#743f2b] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#5e3020] focus:outline-none focus:ring-2 focus:ring-[#743f2b] focus:ring-offset-2">
+            Reset password
+        </button>
     </form>
 @endsection

@@ -18,6 +18,8 @@ class OrderPayment extends Model
         'payment_amount',
         'payment_date',
         'payment_method',
+        'payment_status',
+        'payment_reference',
         'total_deposit',
         'balance_due',
     ];

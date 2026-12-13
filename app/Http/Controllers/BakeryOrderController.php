@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\UpdateBakeryOrderStatusRequest;
 use App\Http\Requests\StoreBakeryOrderRequest;
 use App\Models\BakeryOrder;
 use App\Models\CakeProduct;
@@ -50,5 +51,19 @@ class BakeryOrderController extends Controller
         return redirect()
             ->route('dashboard')
             ->with('success', 'Your booking has been cancelled.');
+    }
+
+    public function updateStatus(
+        UpdateBakeryOrderStatusRequest $request,
+        BakeryOrder $bakeryOrder
+    ): RedirectResponse {
+        $this->bakeryOrderService->updateStatus(
+            $bakeryOrder,
+            $request->validated('order_status')
+        );
+
+        return redirect()
+            ->route('dashboard')
+            ->with('success', 'Order status updated.');
     }
 }

@@ -10,7 +10,7 @@ class DashboardService
     {
         $now = now();
 
-        $bookings = BakeryOrder::with(['customer', 'cakeProduct'])
+        $bookings = BakeryOrder::with(['customer', 'cakeProduct', 'customization', 'payment'])
             ->orderByDesc('pickup_datetime')
             ->paginate(10);
 
@@ -32,6 +32,10 @@ class DashboardService
         return [
             'bookings' => $bookings,
             'upcomingPickups' => $upcomingPickups,
+            'totalOrders' => BakeryOrder::query()->count(),
+            'pendingOrders' => BakeryOrder::query()->where('order_status', 'pending')->count(),
+            'confirmedOrders' => BakeryOrder::query()->where('order_status', 'confirmed')->count(),
+            'completedOrders' => BakeryOrder::query()->where('order_status', 'completed')->count(),
         ];
     }
 }

@@ -12,8 +12,8 @@
         <aside class="border-b border-stone-200 bg-white md:fixed md:inset-y-0 md:left-0 md:flex md:w-64 md:flex-col md:border-b-0 md:border-r">
             <div class="flex items-center justify-between px-4 py-3 md:block md:px-6 md:py-5">
                 <div>
-                    <a href="{{ route('bakery.order.create') }}" class="text-base font-semibold tracking-tight text-stone-900 md:text-lg">
-                        Custom Bakery Booking
+                    <a href="{{ route('home') }}" class="text-base font-semibold tracking-tight text-stone-900 md:text-lg">
+                        Artisan Bakery
                     </a>
                     <p class="mt-1 hidden text-xs font-medium uppercase tracking-widest text-stone-400 md:block">Booking system</p>
                 </div>
@@ -33,6 +33,10 @@
             </div>
 
             <nav aria-label="Booking navigation" class="flex gap-2 overflow-x-auto px-3 pb-2 md:flex-col md:px-3 md:py-4">
+                <a href="{{ route('home') }}"
+                   class="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium text-stone-600 hover:bg-stone-50 hover:text-stone-900">
+                    Home
+                </a>
                 <a href="#booking-form" aria-current="page"
                    class="whitespace-nowrap rounded-lg bg-stone-100 px-3 py-2 text-sm font-semibold text-stone-900">
                     New booking
@@ -75,15 +79,6 @@
             </a>
         </div>
 
-        @php
-            $cakeImages = [
-                'Classic Chocolate Cake' => 'images/cakes/classic-chocolate.svg',
-                'Strawberry Cheesecake' => 'images/cakes/strawberry-cheesecake.svg',
-                'Vanilla Buttercream' => 'images/cakes/vanilla-buttercream.svg',
-                'Chocolate Drip Cake' => 'images/cakes/chocolate-drip.svg',
-            ];
-        @endphp
-
         <section aria-labelledby="cake-gallery-title" class="mb-8">
             <div class="mb-3">
                 <h2 id="cake-gallery-title" class="text-lg font-semibold text-stone-900">Choose your cake</h2>
@@ -92,7 +87,7 @@
             <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
                 @foreach($cakes as $cake)
                     @php
-                        $cakeImage = $cakeImages[$cake->cake_flavor] ?? 'images/cakes/classic-chocolate.svg';
+                        $cakeImage = $cake->imagePath();
                     @endphp
                     <button
                         type="button"
@@ -150,27 +145,35 @@
                     <div class="grid md:grid-cols-2 gap-5">
 
                         <div>
-                            <label class="mb-1.5 block text-sm font-medium text-stone-700">
+                            <label for="customer-name" class="mb-1.5 block text-sm font-medium text-stone-700">
                                 Customer Name
                             </label>
 
                             <input type="text"
+                                id="customer-name"
                                 name="customer_name"
                                 value="{{ old('customer_name') }}"
                                 placeholder="Enter your name"
+                                maxlength="255"
                                 required
                                 class="w-full rounded-md border border-stone-300 px-3 py-2.5 text-sm outline-none focus:border-stone-700 focus:ring-2 focus:ring-stone-200">
                         </div>
 
                         <div>
-                            <label class="mb-1.5 block text-sm font-medium text-stone-700">
+                            <label for="contact-phone" class="mb-1.5 block text-sm font-medium text-stone-700">
                                 Contact Number
                             </label>
 
-                            <input type="text"
+                            <input type="tel"
+                                id="contact-phone"
                                 name="contact_phone"
                                 value="{{ old('contact_phone') }}"
                                 placeholder="09XXXXXXXXX"
+                                inputmode="numeric"
+                                pattern="09[0-9]{9}"
+                                minlength="11"
+                                maxlength="11"
+                                title="Enter an 11-digit number starting with 09."
                                 required
                                 class="w-full rounded-md border border-stone-300 px-3 py-2.5 text-sm outline-none focus:border-stone-700 focus:ring-2 focus:ring-stone-200">
                         </div>
@@ -198,7 +201,7 @@
                                 <option
                                     value="{{ $cake->cake_product_id }}"
                                     data-price="{{ $cake->base_price }}"
-                                    {{ old('cake_product_id') == $cake->cake_product_id ? 'selected' : '' }}>
+                                    {{ old('cake_product_id', request()->integer('cake_product_id')) == $cake->cake_product_id ? 'selected' : '' }}>
 
                                     {{ $cake->cake_flavor }}
                                     - {{ $cake->cake_size }}
@@ -211,11 +214,23 @@
                     </div>
 
                     <div class="mb-5">
-                        <label class="mb-1.5 block text-sm font-medium text-stone-700">
+                        <label for="quantity" class="mb-1.5 block text-sm font-medium text-stone-700">Quantity</label>
+                        <input type="number" id="quantity" name="quantity" value="{{ old('quantity', 1) }}"
+                            min="1" max="20" step="1" inputmode="numeric" required
+                            class="w-full rounded-md border border-stone-300 px-3 py-2.5 text-sm outline-none focus:border-stone-700 focus:ring-2 focus:ring-stone-200">
+                        <p class="mt-1.5 text-xs text-stone-500">Enter a whole number from 1 to 20.</p>
+                        @error('quantity')
+                            <p class="mt-1 text-sm text-red-700" role="alert">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div class="mb-5">
+                        <label for="custom-inscription" class="mb-1.5 block text-sm font-medium text-stone-700">
                             Custom Inscription
                         </label>
 
                         <input type="text"
+                            id="custom-inscription"
                             name="custom_inscription"
                             value="{{ old('custom_inscription') }}"
                             maxlength="100"
@@ -231,6 +246,7 @@
                             </label>
 
                             <select name="add_on_decorations"
+                                id="add-on-decorations"
                                 class="w-full rounded-md border border-stone-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-stone-700 focus:ring-2 focus:ring-stone-200">
 
                                 <option value="">No decorations</option>
@@ -259,8 +275,8 @@
                         </div>
 
                         <div>
-                            <label class="mb-1.5 block text-sm font-medium text-stone-700">
-                                Add-on Price (₱)
+                            <label for="addon" class="mb-1.5 block text-sm font-medium text-stone-700">
+                                Add-on Price per cake (₱)
                             </label>
 
                             <input type="number"
@@ -272,6 +288,15 @@
                                 class="w-full rounded-md border border-stone-300 px-3 py-2.5 text-sm outline-none focus:border-stone-700 focus:ring-2 focus:ring-stone-200">
                         </div>
 
+                    </div>
+
+                    <div class="mt-5">
+                        <label for="special-instructions" class="mb-1.5 block text-sm font-medium text-stone-700">
+                            Special instructions
+                        </label>
+                        <textarea id="special-instructions" name="special_instructions" rows="3" maxlength="2000"
+                            placeholder="Share any additional details for your order"
+                            class="w-full rounded-md border border-stone-300 px-3 py-2.5 text-sm outline-none focus:border-stone-700 focus:ring-2 focus:ring-stone-200">{{ old('special_instructions') }}</textarea>
                     </div>
 
                     <!-- PICKUP -->
@@ -304,7 +329,7 @@
 
                     <div>
                         <label class="mb-1.5 block text-sm font-medium text-stone-700">
-                            Deposit amount (₱)
+                            Requested deposit amount (₱)
                         </label>
 
                         <input type="number"
@@ -318,6 +343,28 @@
                         <p class="mt-1.5 text-xs text-stone-500">
                             The minimum deposit is 50% of the total and is calculated automatically. You may pay more, up to the full total.
                         </p>
+                    </div>
+
+                    <div class="mt-5">
+                        <label for="payment-method" class="mb-1.5 block text-sm font-medium text-stone-700">
+                            Intended payment method
+                        </label>
+                        <select id="payment-method" name="payment_method" required
+                            class="w-full rounded-md border border-stone-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-stone-700 focus:ring-2 focus:ring-stone-200">
+                            @foreach (['Cash', 'GCash', 'Bank Transfer'] as $method)
+                                <option value="{{ $method }}" @selected(old('payment_method', 'Cash') === $method)>{{ $method }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="mt-5">
+                        <label for="payment-reference" class="mb-1.5 block text-sm font-medium text-stone-700">
+                            Payment reference <span class="font-normal text-stone-500">(optional)</span>
+                        </label>
+                        <input id="payment-reference" name="payment_reference" value="{{ old('payment_reference') }}"
+                            maxlength="100" autocomplete="off"
+                            class="w-full rounded-md border border-stone-300 px-3 py-2.5 text-sm outline-none focus:border-stone-700 focus:ring-2 focus:ring-stone-200">
+                        <p class="mt-1.5 text-xs text-stone-500">If you have already transferred the deposit, include its reference. No payment is processed on this website; staff will verify any transfer manually.</p>
                     </div>
 
                     <!-- SUBMIT BUTTON -->
@@ -336,6 +383,11 @@
                 <h2 class="mb-5 text-base font-semibold text-stone-900">Summary</h2>
 
                 <div class="space-y-4 rounded-lg bg-stone-50 p-4">
+
+                    <div class="flex justify-between text-sm">
+                        <span class="text-gray-500">Quantity</span>
+                        <strong id="orderQuantity">1</strong>
+                    </div>
 
                     <div class="flex justify-between text-sm">
                         <span class="text-gray-500">Base Price</span>
@@ -400,6 +452,7 @@
         const cake = document.getElementById('cake');
         const addon = document.getElementById('addon');
         const deposit = document.getElementById('deposit');
+        const quantity = document.getElementById('quantity');
         const cakeChoices = document.querySelectorAll('[data-cake-choice]');
         let depositWasManuallyChanged = deposit.value !== '';
         const money = new Intl.NumberFormat('en-PH', {
@@ -419,8 +472,9 @@
 
         function calculateTotal() {
             const selectedCake = cake.options[cake.selectedIndex];
-            const base = Number(selectedCake.dataset.price || 0);
-            const extra = Math.max(Number(addon.value) || 0, 0);
+            const count = quantity.value === '' ? 1 : Number(quantity.value);
+            const base = Number(selectedCake.dataset.price || 0) * count;
+            const extra = Math.max(Number(addon.value) || 0, 0) * count;
             const total = base + extra;
             const minimum = Math.ceil(Math.round(total * 100) / 2) / 100;
 
@@ -434,6 +488,7 @@
 
             document.getElementById('basePrice').textContent = money.format(base);
             document.getElementById('addonPrice').textContent = money.format(extra);
+            document.getElementById('orderQuantity').textContent = String(count);
             document.getElementById('totalPrice').textContent = money.format(total);
             document.getElementById('minimumDeposit').textContent = money.format(minimum);
             document.getElementById('depositAmount').textContent = money.format(payment);
@@ -458,10 +513,34 @@
             }
         }
 
+        function normalizeQuantity() {
+            if (quantity.value === '') {
+                return;
+            }
+
+            const value = Number(quantity.value);
+
+            if (!Number.isFinite(value)) {
+                quantity.value = '1';
+                return;
+            }
+
+            quantity.value = String(Math.min(Math.max(Math.trunc(value), 1), 20));
+        }
+
         cake.addEventListener('change', calculateTotal);
         addon.addEventListener('input', calculateTotal);
+        quantity.addEventListener('input', () => {
+            normalizeQuantity();
+            calculateTotal();
+        });
+        quantity.addEventListener('change', () => {
+            normalizeQuantity();
+            calculateTotal();
+        });
         deposit.addEventListener('input', () => {
             depositWasManuallyChanged = true;
+            normalizeQuantity();
             calculateTotal();
         });
         cakeChoices.forEach((choice) => {

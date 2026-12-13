@@ -18,6 +18,7 @@ class BakeryOrder extends Model
         'user_id',
         'customer_id',
         'cake_product_id',
+        'quantity',
         'pickup_datetime',
         'order_status',
     ];

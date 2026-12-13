@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\CakeProduct;
 use App\Models\BakeryOrder;
+use App\Models\OrderPayment;
 use App\Models\User;
 use App\Services\PickupSlotService;
 use Carbon\Carbon;
@@ -21,22 +22,32 @@ class ExampleTest extends TestCase
      */
     public function test_the_application_returns_a_successful_response(): void
     {
+        $response = $this->get('/');
+
+        $response->assertOk()
+            ->assertSee('Artisan Bakery')
+            ->assertSee('A little more')
+            ->assertSee('Start your order')
+            ->assertSee('Admin login')
+            ->assertSee('Find your new favorite');
+    }
+
+    public function test_custom_cake_booking_form_is_available_from_the_homepage(): void
+    {
         CakeProduct::create([
             'cake_flavor' => 'Vanilla',
             'cake_size' => '8 inches',
             'base_price' => 1000,
         ]);
 
-        $response = $this->get('/');
+        $response = $this->get(route('bakery.order.create'));
 
         $response->assertOk()
-            ->assertSee('Bakery Booking System')
-            ->assertSee('Custom Bakery Booking')
-            ->assertSee('Admin login')
             ->assertSee('Booking navigation')
             ->assertSee('Pickup times')
             ->assertSee('Available pickup date and time')
             ->assertSee('type="datetime-local"', false)
+            ->assertSee('maxlength="11"', false)
             ->assertDontSee('<select id="pickup-time"', false)
             ->assertSee('Vanilla')
             ->assertSee('8 inches');
@@ -145,6 +156,113 @@ class ExampleTest extends TestCase
         ]);
     }
 
+    public function test_booking_text_is_sanitized_and_phone_format_is_normalized(): void
+    {
+        $cake = CakeProduct::create([
+            'cake_flavor' => 'Test Chocolate Cake',
+            'cake_size' => '8 inches',
+            'base_price' => 1000,
+        ]);
+
+        $this->post('/order', [
+            'customer_name' => '<strong>Test Customer</strong>',
+            'contact_phone' => '09 (171) 23-45-67',
+            'cake_product_id' => $cake->cake_product_id,
+            'custom_inscription' => '<script>alert(1)</script>Happy Birthday',
+            'add_on_decorations' => 'Flowers',
+            'add_on_price' => '100.00',
+            'total_deposit' => '550.00',
+            'pickup_datetime' => $this->availablePickupSlot(),
+        ])->assertRedirect(route('bakery.order.create'));
+
+        $this->assertDatabaseHas('customers', [
+            'customer_name' => 'Test Customer',
+            'contact_phone' => '09171234567',
+        ]);
+        $this->assertDatabaseHas('customizations', [
+            'custom_inscription' => 'alert(1)Happy Birthday',
+            'add_on_decorations' => 'Flowers',
+        ]);
+    }
+
+    public function test_contact_phone_requires_exactly_11_digits_starting_with_09(): void
+    {
+        $cake = CakeProduct::create([
+            'cake_flavor' => 'Test Chocolate Cake',
+            'cake_size' => '8 inches',
+            'base_price' => 1000,
+        ]);
+
+        foreach (['0912345678', '091234567890'] as $phone) {
+            $this->from(route('bakery.order.create'))
+                ->post('/order', [
+                    'customer_name' => 'Test Customer',
+                    'contact_phone' => $phone,
+                    'cake_product_id' => $cake->cake_product_id,
+                    'total_deposit' => 500,
+                    'pickup_datetime' => $this->availablePickupSlot(),
+                ])
+                ->assertSessionHasErrors(['contact_phone']);
+        }
+
+        $this->assertDatabaseCount('bakery_orders', 0);
+    }
+
+    public function test_quantity_must_be_a_whole_number_from_one_through_twenty(): void
+    {
+        $cake = CakeProduct::create([
+            'cake_flavor' => 'Test Chocolate Cake',
+            'cake_size' => '8 inches',
+            'base_price' => 1000,
+        ]);
+
+        foreach ([0, 1.5, 21] as $quantity) {
+            $this->from(route('bakery.order.create'))
+                ->post('/order', [
+                    'customer_name' => 'Test Customer',
+                    'contact_phone' => '09123456789',
+                    'cake_product_id' => $cake->cake_product_id,
+                    'quantity' => $quantity,
+                    'total_deposit' => 500,
+                    'pickup_datetime' => $this->availablePickupSlot(),
+                ])
+                ->assertSessionHasErrors(['quantity']);
+        }
+
+        $this->assertDatabaseCount('bakery_orders', 0);
+    }
+
+    public function test_malformed_booking_fields_are_rejected_without_warnings(): void
+    {
+        $cake = CakeProduct::create([
+            'cake_flavor' => 'Test Chocolate Cake',
+            'cake_size' => '8 inches',
+            'base_price' => 1000,
+        ]);
+
+        $this->post('/order', [
+            'customer_name' => ['Test Customer'],
+            'contact_phone' => '+-()',
+            'cake_product_id' => $cake->cake_product_id,
+            'add_on_decorations' => ['Flowers'],
+            'add_on_price' => ['100'],
+            'total_deposit' => '550.999',
+            'quantity' => 21,
+            'payment_method' => ['Cash'],
+            'pickup_datetime' => $this->availablePickupSlot(),
+        ])->assertSessionHasErrors([
+            'customer_name',
+            'contact_phone',
+            'add_on_decorations',
+            'add_on_price',
+            'total_deposit',
+            'payment_method',
+            'quantity',
+        ]);
+
+        $this->assertDatabaseCount('bakery_orders', 0);
+    }
+
     public function test_bakery_order_accepts_a_valid_request(): void
     {
         $cake = CakeProduct::create([
@@ -173,6 +291,79 @@ class ExampleTest extends TestCase
         ]);
     }
 
+    public function test_quantity_updates_order_totals_and_special_instructions_are_sanitized(): void
+    {
+        $cake = CakeProduct::create([
+            'cake_flavor' => 'Test Chocolate Cake',
+            'cake_size' => '8 inches',
+            'base_price' => 1000,
+        ]);
+
+        $this->post('/order', [
+            'customer_name' => 'Test Customer',
+            'contact_phone' => '09123456789',
+            'cake_product_id' => $cake->cake_product_id,
+            'quantity' => 2,
+            'custom_inscription' => '',
+            'add_on_decorations' => 'Flowers',
+            'add_on_price' => 100,
+            'total_deposit' => 1100,
+            'special_instructions' => '<script>alert(1)</script>Keep refrigerated',
+            'pickup_datetime' => $this->availablePickupSlot(),
+        ])->assertRedirect(route('bakery.order.create'));
+
+        $booking = BakeryOrder::query()->firstOrFail();
+        $this->assertSame(2, $booking->quantity);
+        $this->assertDatabaseHas('order_payments', [
+            'order_id' => $booking->order_id,
+            'total_deposit' => 1100,
+            'balance_due' => 1100,
+        ]);
+        $this->assertDatabaseHas('customizations', [
+            'order_id' => $booking->order_id,
+            'special_instructions' => 'alert(1)Keep refrigerated',
+        ]);
+    }
+
+    public function test_manual_payment_verification_requires_an_admin(): void
+    {
+        $cake = CakeProduct::create([
+            'cake_flavor' => 'Test Chocolate Cake',
+            'cake_size' => '8 inches',
+            'base_price' => 1000,
+        ]);
+
+        $this->post('/order', [
+            'customer_name' => 'Test Customer',
+            'contact_phone' => '09123456789',
+            'cake_product_id' => $cake->cake_product_id,
+            'add_on_price' => 0,
+            'total_deposit' => 500,
+            'payment_method' => 'GCash',
+            'payment_reference' => 'GC12345-AB',
+            'pickup_datetime' => $this->availablePickupSlot(),
+        ]);
+
+        $payment = OrderPayment::query()->firstOrFail();
+        $this->assertSame('pending', $payment->payment_status);
+        $this->assertNull($payment->payment_amount);
+        $this->assertNull($payment->payment_date);
+        $this->assertSame('GC12345-AB', $payment->payment_reference);
+
+        $this->patch(route('payments.verify', $payment))
+            ->assertRedirect(route('login'));
+
+        $this->actingAs($this->makeAdmin())
+            ->patch(route('payments.verify', $payment))
+            ->assertRedirect(route('dashboard'))
+            ->assertSessionHas('success');
+
+        $payment->refresh();
+        $this->assertSame('verified', $payment->payment_status);
+        $this->assertEquals(500, $payment->payment_amount);
+        $this->assertNotNull($payment->payment_date);
+    }
+
     public function test_admin_can_view_public_bookings(): void
     {
         $cake = CakeProduct::create([
@@ -194,6 +385,110 @@ class ExampleTest extends TestCase
             ->get('/dashboard')
             ->assertOk()
             ->assertSee('Test Vanilla Cake');
+    }
+
+    public function test_admin_can_update_order_statuses(): void
+    {
+        $admin = $this->makeAdmin();
+        $cake = CakeProduct::create([
+            'cake_flavor' => 'Test Vanilla Cake',
+            'cake_size' => '8 inches',
+            'base_price' => 1000,
+        ]);
+
+        $this->post('/order', [
+            'customer_name' => 'Test Customer',
+            'contact_phone' => '09123456789',
+            'cake_product_id' => $cake->cake_product_id,
+            'add_on_price' => 0,
+            'total_deposit' => 500,
+            'pickup_datetime' => $this->availablePickupSlot(),
+        ]);
+        $booking = BakeryOrder::query()->firstOrFail();
+
+        $this->actingAs($admin)
+            ->patch(route('bookings.status', $booking), ['order_status' => 'in_progress'])
+            ->assertRedirect(route('dashboard'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('bakery_orders', [
+            'order_id' => $booking->order_id,
+            'order_status' => 'in_progress',
+        ]);
+
+        $this->patch(route('bookings.status', $booking), ['order_status' => 'made_up'])
+            ->assertSessionHasErrors(['order_status']);
+
+        $this->patch(route('bookings.status', $booking), ['order_status' => 'completed'])
+            ->assertRedirect(route('dashboard'));
+
+        $this->patch(route('bookings.status', $booking), ['order_status' => 'pending'])
+            ->assertSessionHasErrors(['booking']);
+    }
+
+    public function test_admin_can_manage_validated_cake_products(): void
+    {
+        $admin = $this->makeAdmin();
+
+        $this->actingAs($admin)
+            ->post(route('admin.cakes.store'), [
+                'cake_flavor' => '<strong>Vanilla</strong> Cake',
+                'cake_size' => '8 inches',
+                'base_price' => '1500.50',
+            ])
+            ->assertRedirect(route('admin.cakes.index'));
+
+        $cake = CakeProduct::query()->where('cake_flavor', 'Vanilla Cake')->firstOrFail();
+
+        $this->assertEquals(1500.50, $cake->base_price);
+        $this->get(route('cakes.show', $cake))
+            ->assertOk()
+            ->assertSee('Vanilla Cake')
+            ->assertSee('1,500.50');
+
+        $this->put(route('admin.cakes.update', $cake), [
+            'cake_flavor' => 'Vanilla Celebration Cake',
+            'cake_size' => '10 inches',
+            'base_price' => '2000.00',
+        ])->assertRedirect(route('admin.cakes.index'));
+
+        $this->assertDatabaseHas('cake_products', [
+            'cake_product_id' => $cake->cake_product_id,
+            'cake_flavor' => 'Vanilla Celebration Cake',
+            'base_price' => 2000,
+        ]);
+
+        $this->delete(route('admin.cakes.destroy', $cake))
+            ->assertRedirect(route('admin.cakes.index'));
+
+        $this->assertDatabaseMissing('cake_products', [
+            'cake_product_id' => $cake->cake_product_id,
+        ]);
+    }
+
+    public function test_admin_cannot_delete_a_cake_used_by_a_booking(): void
+    {
+        $cake = CakeProduct::create([
+            'cake_flavor' => 'Booked Vanilla Cake',
+            'cake_size' => '8 inches',
+            'base_price' => 1000,
+        ]);
+
+        $this->post('/order', [
+            'customer_name' => 'Test Customer',
+            'contact_phone' => '09123456789',
+            'cake_product_id' => $cake->cake_product_id,
+            'total_deposit' => 500,
+            'pickup_datetime' => $this->availablePickupSlot(),
+        ]);
+
+        $this->actingAs($this->makeAdmin())
+            ->delete(route('admin.cakes.destroy', $cake))
+            ->assertSessionHasErrors(['cake']);
+
+        $this->assertDatabaseHas('cake_products', [
+            'cake_product_id' => $cake->cake_product_id,
+        ]);
     }
 
     public function test_pickup_slots_follow_store_hours_and_skip_sundays(): void

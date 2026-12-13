@@ -9,7 +9,19 @@
 
 ## Bakery booking system
 
-Customers can submit bookings publicly. Only the configured administrator can sign in to view and cancel bookings at `/dashboard`; public account registration is disabled.
+Customers can submit bookings without creating an account. The catalog and booking flow use the existing MySQL tables, and only the configured administrator can sign in at `/login`.
+
+Administrators can manage cakes at `/admin/cakes`, update order status and review bookings at `/dashboard`, and manually verify reported payments. The site does not process online payments; deposits remain pending until an administrator confirms receipt.
+
+## Local setup
+
+Configure `.env` to connect to a MySQL-compatible server (`DB_CONNECTION=mysql`, host, port, database, username, and password). Create the configured database on that server, then run:
+
+```bash
+php artisan config:clear
+php artisan migrate
+php artisan db:seed --class="Database\Seeders\CakeProductSeeder"
+```
 
 To configure the admin, set `ADMIN_NAME`, `ADMIN_EMAIL`, and a strong `ADMIN_PASSWORD` in `.env`, then run:
 
@@ -19,7 +31,17 @@ php artisan migrate
 php artisan db:seed
 ```
 
-The seeder creates or updates the admin account from those environment values. No default admin password is provided.
+The seeder creates or updates the admin account from those environment values and adds the starter cake catalog. No default admin password is provided.
+
+## Testing
+
+Run the application with `php artisan serve`, then open `http://127.0.0.1:8000`. Customers can browse cakes and submit bookings; the configured administrator can sign in and manage cakes, bookings, and manual payment verification.
+
+Run the automated suite with:
+
+```bash
+php artisan test
+```
 
 ## About Laravel
 

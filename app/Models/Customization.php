@@ -17,6 +17,7 @@ class Customization extends Model
         'order_id',
         'custom_inscription',
         'add_on_decorations',
+        'special_instructions',
         'add_on_price',
     ];
 

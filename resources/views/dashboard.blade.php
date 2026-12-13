@@ -23,6 +23,10 @@
                    class="whitespace-nowrap rounded-lg bg-gray-100 px-3 py-2.5 text-sm font-semibold text-gray-900">
                     Bookings
                 </a>
+                <a href="{{ route('admin.cakes.index') }}"
+                   class="whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900">
+                    Manage cakes
+                </a>
                 <a href="{{ route('bakery.order.create') }}"
                    class="whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900">
                     Public booking page
@@ -77,6 +81,20 @@
                 </div>
             @endif
 
+            <section aria-label="Order totals" class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                @foreach ([
+                    ['label' => 'Total orders', 'value' => $totalOrders],
+                    ['label' => 'Pending', 'value' => $pendingOrders],
+                    ['label' => 'Confirmed', 'value' => $confirmedOrders],
+                    ['label' => 'Completed', 'value' => $completedOrders],
+                ] as $metric)
+                    <div class="rounded-xl border border-gray-200 bg-white p-5">
+                        <p class="text-sm font-medium text-gray-500">{{ $metric['label'] }}</p>
+                        <p class="mt-2 text-3xl font-semibold tracking-tight text-gray-900">{{ $metric['value'] }}</p>
+                    </div>
+                @endforeach
+            </section>
+
             <!-- BOOKINGS -->
             <section>
 
@@ -92,11 +110,12 @@
                             <thead>
                                 <tr class="border-b border-gray-200 text-xs uppercase tracking-wider text-gray-400">
                                     <th class="pb-3 font-semibold">Customer</th>
-                                    <th class="pb-3 font-semibold">Cake</th>
+                                    <th class="pb-3 font-semibold">Order</th>
                                     <th class="pb-3 font-semibold">Contact</th>
                                     <th class="pb-3 font-semibold">Pickup</th>
+                                    <th class="pb-3 font-semibold">Payment</th>
                                     <th class="pb-3 font-semibold">Status</th>
-                                    <th class="pb-3 text-right font-semibold">Action</th>
+                                    <th class="pb-3 text-right font-semibold">Update</th>
                                 </tr>
                             </thead>
 
@@ -106,30 +125,70 @@
                                         <td class="py-4 font-semibold text-gray-800">{{ $booking->customer->customer_name }}</td>
                                         <td class="py-4 font-semibold text-gray-800">
                                             {{ $booking->cakeProduct->cake_flavor }} - {{ $booking->cakeProduct->cake_size }}
+                                            <span class="block text-xs font-normal text-gray-500">Quantity: {{ $booking->quantity }}</span>
+                                            @if ($booking->customization?->custom_inscription)
+                                                <span class="mt-1 block text-xs font-normal text-gray-500">Inscription: {{ $booking->customization->custom_inscription }}</span>
+                                            @endif
+                                            @if ($booking->customization?->special_instructions)
+                                                <span class="mt-1 block max-w-xs whitespace-normal text-xs font-normal text-gray-500">Notes: {{ $booking->customization->special_instructions }}</span>
+                                            @endif
                                         </td>
                                         <td class="py-4">{{ $booking->customer->contact_phone }}</td>
                                         <td class="py-4">{{ $booking->pickup_datetime->format('M j, Y g:i A') }}</td>
+                                        <td class="py-4 text-xs">
+                                            @if ($booking->payment)
+                                                <span class="block">Deposit: ₱{{ number_format($booking->payment->total_deposit, 2) }}</span>
+                                                <span class="block text-gray-500">Balance: ₱{{ number_format($booking->payment->balance_due, 2) }}</span>
+                                                <span class="mt-1 block text-gray-500">{{ $booking->payment->payment_method }} · {{ ucfirst($booking->payment->payment_status) }}</span>
+                                                @if ($booking->payment->payment_reference)
+                                                    <span class="block text-gray-500">Ref: {{ $booking->payment->payment_reference }}</span>
+                                                @endif
+                                                @if ($booking->payment->payment_status === 'pending')
+                                                    <form method="POST" action="{{ route('payments.verify', $booking->payment) }}" class="mt-2" onsubmit="return confirm('Have you confirmed receipt of this payment?')">
+                                                        @csrf
+                                                        @method('PATCH')
+                                                        <button type="submit" class="font-semibold text-gray-700 underline underline-offset-2">Verify manually</button>
+                                                    </form>
+                                                @endif
+                                            @else
+                                                <span class="text-gray-500">No payment record</span>
+                                            @endif
+                                        </td>
                                         <td class="py-4">
                                             @php
                                                 $statusClass = match($booking->order_status) {
                                                     'confirmed' => 'bg-gray-200 text-gray-800',
                                                     'pending' => 'bg-gray-100 text-gray-600',
                                                     'in_progress' => 'bg-gray-300 text-gray-800',
+                                                    'ready_for_pickup' => 'bg-green-100 text-green-800',
+                                                    'completed' => 'bg-green-100 text-green-800',
                                                     'cancelled' => 'bg-gray-100 text-gray-500',
                                                     default => 'bg-gray-100 text-gray-600',
                                                 };
                                             @endphp
                                             <span class="inline-flex rounded-full px-3 py-1 text-xs font-semibold {{ $statusClass }}">
-                                                {{ ucwords(str_replace('_', ' ', $booking->order_status)) }}
+                                                {{ $booking->order_status === 'in_progress' ? 'Preparing' : ucwords(str_replace('_', ' ', $booking->order_status)) }}
                                             </span>
                                         </td>
                                         <td class="py-4 text-right">
-                                            @if (in_array($booking->order_status, ['pending', 'confirmed'], true) && $booking->pickup_datetime->isFuture())
-                                                <form method="POST" action="{{ route('bookings.cancel', $booking) }}">
+                                            @if (! in_array($booking->order_status, ['completed', 'cancelled'], true))
+                                                <form method="POST" action="{{ route('bookings.status', $booking) }}" class="flex items-center justify-end gap-2">
                                                     @csrf
                                                     @method('PATCH')
-                                                    <button type="submit" class="text-sm font-medium text-gray-600 underline underline-offset-2 hover:text-gray-900">
-                                                        Cancel
+                                                    <select name="order_status" aria-label="Update status for {{ $booking->customer->customer_name }}" class="max-w-36 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-xs">
+                                                        @foreach ([
+                                                            'pending' => 'Pending',
+                                                            'confirmed' => 'Confirmed',
+                                                            'in_progress' => 'Preparing',
+                                                            'ready_for_pickup' => 'Ready for Pickup',
+                                                            'completed' => 'Completed',
+                                                            'cancelled' => 'Cancelled',
+                                                        ] as $statusValue => $statusLabel)
+                                                            <option value="{{ $statusValue }}" @selected($booking->order_status === $statusValue)>{{ $statusLabel }}</option>
+                                                        @endforeach
+                                                    </select>
+                                                    <button type="submit" class="text-xs font-semibold text-gray-700 underline underline-offset-2 hover:text-gray-900">
+                                                        Save
                                                     </button>
                                                 </form>
                                             @else
@@ -139,7 +198,7 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="6" class="py-8 text-center text-sm text-gray-500">No bookings have been placed yet.</td>
+                                        <td colspan="7" class="py-8 text-center text-sm text-gray-500">No bookings have been placed yet.</td>
                                     </tr>
                                 @endforelse
                             </tbody>
