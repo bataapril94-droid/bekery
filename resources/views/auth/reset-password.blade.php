@@ -4,8 +4,9 @@
 
 @section('content')
     <div class="mb-6">
-        <h1 class="text-2xl font-bold text-gray-900">Choose a new password</h1>
-        <p class="mt-2 text-sm text-gray-600">Enter and confirm your new password below.</p>
+        <p class="text-xs font-semibold uppercase tracking-[.15em] text-[#8a7663]">Account access</p>
+        <h1 class="mt-2 font-serif text-3xl font-normal text-[#30271f]">Choose a new password</h1>
+        <p class="mt-2 text-sm text-[#74695f]">Enter and confirm your new password below.</p>
     </div>
 
     <form method="POST" action="{{ route('password.update') }}" class="space-y-5">

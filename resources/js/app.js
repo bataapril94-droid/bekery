@@ -7,70 +7,72 @@ if (cake && addon && deposit) {
         style: 'currency',
         currency: 'PHP',
     });
-
     const summaryCake = document.getElementById('summaryCake');
     const basePrice = document.getElementById('basePrice');
     const addonPrice = document.getElementById('addonPrice');
     const totalPrice = document.getElementById('totalPrice');
     const minimumDeposit = document.getElementById('minimumDeposit');
+    const depositAmount = document.getElementById('depositAmount');
     const balanceDue = document.getElementById('balanceDue');
     const depositMessage = document.getElementById('depositMessage');
-
-    const setText = (element, value) => {
-        if (element) element.textContent = value;
-    };
+    let depositWasEdited = deposit.value !== '';
 
     function calculateTotal() {
         const selectedCake = cake.options[cake.selectedIndex];
-        const base = Number(selectedCake?.dataset.price || 0);
+        const base = Number(selectedCake.dataset.price || 0);
         const extra = Math.max(0, Number(addon.value || 0));
-        const payment = Math.max(0, Number(deposit.value || 0));
         const total = base + extra;
-        const minimum = total * 0.5;
+        const minimum = Math.ceil(Math.round(total * 100) / 2) / 100;
 
-        setText(summaryCake, selectedCake?.value
-            ? selectedCake.textContent.trim().split(' — ')[0]
-            : 'Not selected');
-        setText(basePrice, money.format(base));
-        setText(addonPrice, money.format(extra));
-        setText(totalPrice, money.format(total));
-        setText(minimumDeposit, money.format(minimum));
-        setText(balanceDue, money.format(Math.max(0, total - payment)));
-
-        if (!depositMessage) return;
-
-        depositMessage.className = 'mt-5 rounded-md border px-3 py-2.5 text-xs';
-
-        let message = 'Choose a cake to see your estimate.';
-        let classes = 'border-zinc-200 bg-zinc-50 text-zinc-600';
-
-        if (total === 0) {
-            // Keep the default message and classes.
-        } else if (payment > total) {
-            message = 'Deposit cannot be more than the total price.';
-            classes = 'border-red-200 bg-red-50 text-red-800';
-        } else if (payment < minimum) {
-            message = `Minimum deposit: ${money.format(minimum)}.`;
-            classes = 'border-amber-200 bg-amber-50 text-amber-900';
-        } else {
-            message = 'Deposit meets the minimum amount.';
-            classes = 'border-emerald-200 bg-emerald-50 text-emerald-800';
+        if (!depositWasEdited && total > 0) {
+            deposit.value = minimum.toFixed(2);
         }
 
-        depositMessage.textContent = message;
-        depositMessage.classList.add(...classes.split(' '));
-    }
+        const payment = Math.max(0, Number(deposit.value || 0));
+        deposit.min = minimum.toFixed(2);
+        deposit.max = total.toFixed(2);
 
-    const pickup = document.getElementById('pickup_datetime');
-    if (pickup && !pickup.min) {
-        const now = new Date();
-        now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-        pickup.min = now.toISOString().slice(0, 16);
+        summaryCake.textContent = selectedCake.value
+            ? selectedCake.textContent.trim().split(' · ')[0]
+            : 'Choose a cake';
+        basePrice.textContent = money.format(base);
+        addonPrice.textContent = money.format(extra);
+        totalPrice.textContent = money.format(total);
+        minimumDeposit.textContent = money.format(minimum);
+        depositAmount.textContent = money.format(payment);
+        balanceDue.textContent = money.format(Math.max(0, total - payment));
+
+        depositMessage.className = 'minimal-help';
+
+        if (!selectedCake.value) {
+            depositMessage.textContent = 'Choose a cake to see your order estimate.';
+        } else if (payment > total) {
+            depositMessage.textContent = 'Your deposit cannot exceed the total price.';
+            depositMessage.classList.add('minimal-message-error');
+        } else if (payment < minimum) {
+            depositMessage.textContent = 'Your deposit must be at least 50% of the total.';
+            depositMessage.classList.add('minimal-message-warning');
+        } else {
+            depositMessage.textContent = 'Your deposit meets the minimum requirement.';
+            depositMessage.classList.add('minimal-message-success');
+        }
     }
 
     cake.addEventListener('change', calculateTotal);
     addon.addEventListener('input', calculateTotal);
-    deposit.addEventListener('input', calculateTotal);
+    deposit.addEventListener('input', () => {
+        depositWasEdited = true;
+        calculateTotal();
+    });
+
+    document.querySelectorAll('[data-book-cake]').forEach((button) => {
+        button.addEventListener('click', () => {
+            cake.value = button.dataset.bookCake;
+            cake.dispatchEvent(new Event('change', { bubbles: true }));
+            document.getElementById('custom-orders').scrollIntoView({ behavior: 'smooth' });
+            window.setTimeout(() => cake.focus({ preventScroll: true }), 400);
+        });
+    });
 
     calculateTotal();
 }

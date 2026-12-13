@@ -1,6 +1,7 @@
 {
     "$schema": "https://railway.com/railway.schema.json",
     "build": {
+<<<<<<< HEAD
         "builder": "DOCKERFILE",
         "dockerfilePath": "Dockerfile"
     },
@@ -9,5 +10,16 @@
         "healthcheckTimeout": 100,
         "restartPolicyType": "ON_FAILURE",
         "restartPolicyMaxRetries": 10
+=======
+        "buildCommand": "npm run build"
+    },
+    "deploy": {
+        "preDeployCommand": [
+            "php artisan migrate --force",
+            "php artisan db:seed --force"
+        ],
+        "healthcheckPath": "/up",
+        "healthcheckTimeout": 300
+>>>>>>> 833adac (Railway)
     }
 }

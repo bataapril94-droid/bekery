@@ -79,6 +79,20 @@ Railway builds this project with the included Dockerfile. It uses PHP 8.4, insta
 
 The Railway container filesystem is ephemeral. The current cake illustrations are served from `public/images` and are included in each image; do not store future customer uploads on the container disk. Use persistent object storage if uploads are added.
 
+## Deploying on Railway
+
+The Railway configuration builds the Vite assets, runs migrations and seeders before deployment, and checks Laravel's `/up` health endpoint. Railway's automatic Laravel runtime handles serving the app.
+
+Before deploying, add production variables in the Railway service settings. Connect a Railway MySQL service and set `DB_CONNECTION=mysql`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD` using that database service's private variables. Also set:
+
+- `APP_ENV=production`
+- `APP_DEBUG=false`
+- `APP_URL` to the Railway public URL
+- `APP_KEY` to a newly generated Laravel application key
+- `ADMIN_NAME`, `ADMIN_EMAIL`, and a strong `ADMIN_PASSWORD`
+
+Keep production secrets in Railway's Variables panel; do not commit them or copy your local `.env` file. The pre-deploy commands require the database and admin variables to be configured before the first deployment.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
