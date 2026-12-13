@@ -43,6 +43,42 @@ Run the automated suite with:
 php artisan test
 ```
 
+## Railway deployment
+
+Railway builds this project with the included Dockerfile. It uses PHP 8.4, installs the Composer production dependencies and MySQL PDO extension, builds the Vite assets, and runs Apache against Laravel's `public` directory. The entrypoint binds Apache to Railway's `PORT`, applies only pending migrations with `php artisan migrate --force`, then caches Laravel config, routes, and views. It never runs `migrate:fresh`.
+
+1. Push this repository to GitHub and create a Railway project from it. Let Railway use the checked-in `railway.json` and Dockerfile.
+2. Add a Railway MySQL service to the project. In the Laravel web service, add these variables and adjust `MySQL` if your database service has a different name:
+
+   ```text
+   APP_KEY=<output of php artisan key:generate --show>
+   APP_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}
+   APP_ENV=production
+   APP_DEBUG=false
+   DB_CONNECTION=mysql
+   DB_HOST=${{MySQL.MYSQLHOST}}
+   DB_PORT=${{MySQL.MYSQLPORT}}
+   DB_DATABASE=${{MySQL.MYSQLDATABASE}}
+   DB_USERNAME=${{MySQL.MYSQLUSER}}
+   DB_PASSWORD=${{MySQL.MYSQLPASSWORD}}
+   ```
+
+   Generate the key in a local terminal with `php artisan key:generate --show`; put its output in Railway's `APP_KEY` variable only. Do not commit the key or put database credentials in source control. The app can also read Railway's `MYSQLHOST`, `MYSQLPORT`, `MYSQLDATABASE`, `MYSQLUSER`, `MYSQLPASSWORD`, and `MYSQL_URL` variables directly.
+3. If this Railway MySQL database already has application data, take a backup before deploying. The startup command applies unapplied migrations only; confirm that the `migrations` table accurately represents which migrations have already run.
+4. Deploy. Wait for `/up` to pass its health check. For a new empty database, seed the starter catalog once from the Railway service shell:
+
+   ```bash
+   php artisan db:seed --class="Database\Seeders\CakeProductSeeder" --force
+   ```
+
+   To create or update the administrator, first set `ADMIN_NAME`, `ADMIN_EMAIL`, and a strong `ADMIN_PASSWORD` in Railway. Then run the idempotent project seeder once from the Railway service shell:
+
+   ```bash
+   php artisan db:seed --force
+   ```
+
+The Railway container filesystem is ephemeral. The current cake illustrations are served from `public/images` and are included in each image; do not store future customer uploads on the container disk. Use persistent object storage if uploads are added.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
